@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Фрактальный лес с 3D-перспективой</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            overflow: hidden;
+            background: linear-gradient(to bottom, #1a3c40 0%, #0a1f22 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        .info {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            color: rgba(255, 255, 255, 0.3);
+            font-size: 12px;
+            text-align: right;
+            user-select: none;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="forestCanvas"></canvas>
+    <div class="info">Фрактальный лес • Деревья двух видов: высокие и кустарники • Обновляется при клике</div>
+    
+    <script>
+        const canvas = document.getElementById('forestCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Установка размеров canvas
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        
+        // Инициализация
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Параметры леса
+        const forest = {
+            trees: [],
+            maxDepth: 7, // Максимальная глубина рекурсии для деревьев
+            treeColors: [
+                {trunk: '#000000', leaves: '#102015'},  // Ближайшие - черные
+                {trunk: '#2a2a2a', leaves: '#1a2a1f'},  // Средние - темно-серые
+                {trunk: '#4a4a4a', leaves: '#2a3a2f'},  // Дальние - серые
+                {trunk: '#6a6a6a', leaves: '#3a4a3f'}   // Самые дальние - светло-серые
+            ],
+            treeTypes: ['tall', 'bush'] // Типы деревьев: высокие и кустарники
+        };
+        
+        // Класс для дерева
+        class FractalTree {
+            constructor(x, y, size, angle, depth, type, distanceLevel) {
+                this.x = x;
+                this.y = y;
+                this.size = size;
+                this.angle = angle;
+                this.depth = depth;
+                this.type = type; // 'tall' или 'bush'
+                this.distanceLevel = distanceLevel; // Уровень расстояния (0-3)
+                this.branchWidth = Math.max(1, size / 10); // Ширина ствола
+                this.growSpeed = 0.5 + Math.random() * 0.5; // Скорость роста
+                this.growth = 0; // Текущий рост (0-1)
+                this.leafSize = 2 + Math.random() * 3;
+            }
+            
+            // Рисование дерева
+            draw() {
+                // Увеличиваем рост
+                this.growth = Math.min(1, this.growth + 0.01 * this.growSpeed);
+                
+                // Вычисляем текущий размер с учетом роста
+                const currentSize = this.size * this.growth;
+                
+                // Цвета в зависимости от расстояния
+                const colors = forest.treeColors[this.distanceLevel];
+                
+                // Рисуем ствол
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+                
+                // Рисуем ствол (шире внизу)
+                ctx.fillStyle = colors.trunk;
+                ctx.beginPath();
+                
+                if (this.type === 'tall') {
+                    // Для высоких деревьев - сужающийся кверху ствол
+                    ctx.moveTo(-this.branchWidth/2, 0);
+                    ctx.lineTo(this.branchWidth/2, 0);
+                    ctx.lineTo(this.branchWidth/4, -currentSize);
+                    ctx.lineTo(-this.branchWidth/4, -currentSize);
+                } else {
+                    // Для кустарников - более короткий и широкий ствол
+                    const bushWidth = this.branchWidth * 1.5;
+                    ctx.moveTo(-bushWidth/2, 0);
+                    ctx.lineTo(bushWidth/2, 0);
+                    ctx.lineTo(bushWidth/4, -currentSize * 0.7);
+                    ctx.lineTo(-bushWidth/4, -currentSize * 0.7);
+                }
+                
+                ctx.closePath();
+                ctx.fill();
+                
+                // Рекурсивное рисование ветвей
+                if (this.depth > 0) {
+                    // Количество ветвей зависит от типа дерева
+                    const branchCount = this.type === 'tall' ? 2 : 3;
+                    
+                    for (let i = 0; i < branchCount; i++) {
+                        // Угол ветвей зависит от типа дерева
+                        let branchAngle;
+                        let branchSize;
+                        
+                        if (this.type === 'tall') {
+                            // Для высоких деревьев - более вертикальные ветви
+                            branchAngle = -Math.PI/2 + (Math.random() * 0.8 - 0.4);
+                            branchSize = currentSize * (0.6 + Math.random() * 0.2);
+                        } else {
+                            // Для кустарников - более раскидистые ветви
+                            branchAngle = -Math.PI/2 + (Math.random() * 1.2 - 0.6);
+                            branchSize = currentSize * (0.4 + Math.random() * 0.3);
+                        }
+                        
+                        // Создаем новую ветвь
+                        const newTree = new FractalTree(
+                            0, 
+                            -currentSize * 0.1, 
+                            branchSize, 
+                            branchAngle, 
+                            this.depth - 1, 
+                            this.type,
+                            this.distanceLevel
+                        );
+                        
+                        newTree.draw();
+                    }
+                } else {
+                    // Рисуем листья/крону на концах ветвей
+                    ctx.fillStyle = colors.leaves;
+                    
+                    // Размер и количество листьев зависит от типа дерева
+                    const leafCount = this.type === 'tall' ? 8 : 12;
+                    const leafRadius = this.type === 'tall' ? 
+                        this.leafSize * 1.5 : this.leafSize * 2;
+                    
+                    for (let i = 0; i < leafCount; i++) {
+                        const angle = (i / leafCount) * Math.PI * 2;
+                        const radiusVariation = 0.5 + Math.random();
+                        const x = Math.cos(angle) * leafRadius * radiusVariation;
+                        const y = -currentSize + Math.sin(angle) * leafRadius * radiusVariation;
+                        
+                        ctx.beginPath();
+                        ctx.arc(x, y, this.leafSize * radiusVariation, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+                
+                ctx.restore();
+            }
+        }
+        
+        // Генерация леса
+        function generateForest() {
+            forest.trees = [];
+            
+            // Определяем количество деревьев в зависимости от размера экрана
+            const treeCount = Math.floor((canvas.width * canvas.height) / 8000);
+            
+            for (let i = 0; i < treeCount; i++) {
+                // Случайная позиция
+                const x = Math.random() * canvas.width;
+                
+                // Размещаем деревья по вертикали в зависимости от расстояния
+                // (ближе - ниже, дальше - выше)
+                const distanceLevel = Math.floor(Math.random() * forest.treeColors.length);
+                const y = canvas.height - 50 - distanceLevel * 80 + Math.random() * 40;
+                
+                // Размер зависит от расстояния и типа дерева
+                const type = forest.treeTypes[Math.floor(Math.random() * forest.treeTypes.length)];
+                const baseSize = type === 'tall' ? 80 : 50;
+                const size = baseSize * (1 - distanceLevel * 0.2) + Math.random() * 20;
+                
+                // Угол наклона (небольшой наклон для реалистичности)
+                const angle = Math.random() * 0.2 - 0.1;
+                
+                // Глубина рекурсии
+                const depth = Math.floor(Math.random() * 3) + (type === 'tall' ? 4 : 3);
+                
+                // Создаем дерево
+                const tree = new FractalTree(
+                    x, y, size, angle, 
+                    Math.min(depth, forest.maxDepth), 
+                    type, distanceLevel
+                );
+                
+                forest.trees.push(tree);
+            }
+            
+            // Сортируем деревья по расстоянию (дальние рисуем первыми)
+            forest.trees.sort((a, b) => a.distanceLevel - b.distanceLevel);
+        }
+        
+        // Анимация
+        function animate() {
+            // Очищаем canvas с небольшим размытием для эффекта плавности
+            ctx.fillStyle = 'rgba(10, 31, 34, 0.1)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Рисуем землю
+            drawGround();
+            
+            // Рисуем все деревья
+            forest.trees.forEach(tree => tree.draw());
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Рисуем землю с перспективой
+        function drawGround() {
+            const groundHeight = 100;
+            
+            // Градиент для земли
+            const gradient = ctx.createLinearGradient(0, canvas.height - groundHeight, 0, canvas.height);
+            gradient.addColorStop(0, '#0a191a');
+            gradient.addColorStop(1, '#051012');
+            
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, canvas.height - groundHeight, canvas.width, groundHeight);
+            
+            // Добавляем текстуру травы
+            ctx.fillStyle = '#0c2a22';
+            for (let i = 0; i < canvas.width; i += 10) {
+                const heightVariation = Math.sin(i * 0.01) * 5;
+                ctx.fillRect(i, canvas.height - groundHeight + heightVariation, 5, 3);
+            }
+        }
+        
+        // Перегенерируем лес при клике
+        canvas.addEventListener('click', generateForest);
+        
+        // Запускаем
+        generateForest();
+        animate();
+        
+        // Добавляем эффект ветра (легкое покачивание деревьев)
+        let windTime = 0;
+        setInterval(() => {
+            windTime += 0.05;
+            // Легкое изменение угла у деревьев для эффекта ветра
+            forest.trees.forEach(tree => {
+                tree.angle += Math.sin(windTime + tree.x * 0.01) * 0.002;
+            });
+        }, 50);
+    </script>
+</body>
+</html>
